@@ -1,0 +1,282 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#14213d">
+<title>Times Tables</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; min-height: 100dvh; background: #14213d; color: #fff;
+         font-family: system-ui, sans-serif; text-align: center; user-select: none; }
+  main { max-width: 34rem; margin: 0 auto; padding: 1rem; }
+  [hidden] { display: none !important; }
+  button { font: inherit; font-size: 1.5rem; min-height: 3.5rem; padding: .5rem 1rem; border: 0; border-radius: 1rem;
+           background: #e5e5e5; color: #14213d; touch-action: manipulation; cursor: pointer; }
+  button:active { filter: brightness(.85); }
+  .go { background: #fca311; font-size: 2rem; width: 100%; margin: 1rem 0; }
+  #tables { display: grid; grid-template-columns: repeat(5, 1fr); gap: .5rem; }
+  #tables button[aria-pressed="true"] { background: #fca311; font-weight: 700; }
+  #tables button[aria-pressed="false"] { opacity: .55; }
+  .top { display: flex; justify-content: space-between; font-size: 1.5rem; }
+  #question { font-size: clamp(3rem, 13vh, 6rem); font-weight: 700; margin: 2vh 0 0; }
+  #answer { font-size: clamp(2.5rem, 9vh, 4rem); min-height: 1.4em; margin: 1vh auto; width: 5em; border-bottom: .2rem solid #fca311; }
+  #feedback { font-size: 1.75rem; min-height: 1.4em; }
+  .wrong { color: #ff8a80; }
+  .right { color: #7ee787; }
+  #pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
+  #pad button { font-size: 2.25rem; height: clamp(3.5rem, 10vh, 5.5rem); }
+  #pad [data-d="0"] { grid-column: 2; }
+  .big { font-size: 6rem; font-weight: 700; margin: 0; }
+  ul { list-style: none; padding: 0; font-size: 1.25rem; }
+  table { border-collapse: collapse; width: 100%; table-layout: fixed; }
+  th, td { border: 1px solid #14213d; height: 2.2rem; }
+  td.new { background: #3a4668; }
+  td.learning { background: #fca311; color: #14213d; }
+  td.known { background: #7ee787; color: #14213d; }
+</style>
+</head>
+<body>
+<main>
+  <section id="home">
+    <h1>Times Tables</h1>
+    <p>Pick tables</p>
+    <div id="tables"></div>
+    <button class="go" id="start">Start</button>
+    <p id="best"></p>
+    <button id="showStats">Progress</button>
+  </section>
+
+  <section id="game" hidden>
+    <div class="top"><span id="clock"></span><span id="score"></span></div>
+    <div id="question"></div>
+    <div id="answer"></div>
+    <div id="feedback" aria-live="polite"></div>
+    <div id="pad"></div>
+  </section>
+
+  <section id="end" hidden>
+    <h1>Time!</h1>
+    <p class="big" id="final"></p>
+    <p id="endBest"></p>
+    <div id="missed"></div>
+    <button class="go" id="again">Play again</button>
+    <button class="home">Home</button>
+  </section>
+
+  <section id="stats" hidden>
+    <h1>Progress</h1>
+    <h2>Facts</h2>
+    <table id="grid"></table>
+    <p>✓ known &nbsp; • learning &nbsp; blank: not tried</p>
+    <h2>Recent rounds</h2>
+    <ul id="history"></ul>
+    <button class="home">Home</button>
+  </section>
+</main>
+
+<script id="logic">
+const SLOW_MS = 4000; // correct but slower than this still needs practice
+
+const factKey = (a, b) => Math.min(a, b) + 'x' + Math.max(a, b);
+
+function pool(tables) {
+  const keys = new Set();
+  for (const t of tables) for (let n = 1; n <= 10; n++) keys.add(factKey(t, n));
+  return [...keys];
+}
+
+function status(f) {
+  if (!f) return 'new';
+  return f.right && f.ms <= SLOW_MS ? 'known' : 'learning';
+}
+
+function weight(f) {
+  if (!f) return 3;
+  if (!f.right) return 5;
+  return f.ms > SLOW_MS ? 4 : 1;
+}
+
+// retry: [{key, due}] missed facts waiting to come back. Due one is removed.
+function nextFact(keys, facts, prev, retry, count, random) {
+  const i = retry.findIndex(r => r.due <= count && r.key !== prev);
+  if (i >= 0) return retry.splice(i, 1)[0].key;
+  const waiting = new Set(retry.map(r => r.key));
+  let choices = keys.filter(k => k !== prev && !waiting.has(k));
+  if (!choices.length) choices = keys.filter(k => k !== prev);
+  let r = random() * choices.reduce((sum, k) => sum + weight(facts[k]), 0);
+  for (const k of choices) {
+    r -= weight(facts[k]);
+    if (r < 0) return k;
+  }
+  return choices[choices.length - 1];
+}
+</script>
+
+<script>
+const ROUND_MS = 60000, WRONG_MS = 2000, RIGHT_MS = 300, STORE = 'times-tables';
+const $ = id => document.getElementById(id);
+
+let data = { facts: {}, rounds: [], tables: [1, 2, 5, 10] };
+try { data = { ...data, ...JSON.parse(localStorage.getItem(STORE)) }; } catch (e) {}
+const save = () => { try { localStorage.setItem(STORE, JSON.stringify(data)); } catch (e) {} };
+const best = () => data.rounds.reduce((m, r) => Math.max(m, r.score), 0);
+
+let game = null;
+
+function show(id) {
+  for (const s of document.querySelectorAll('section')) s.hidden = s.id !== id;
+  window.scrollTo(0, 0);
+}
+
+function home() {
+  $('best').textContent = data.rounds.length ? 'Best score: ' + best() : '';
+  for (const b of $('tables').children) b.setAttribute('aria-pressed', data.tables.includes(+b.textContent));
+  show('home');
+}
+
+function start() {
+  game = { keys: pool(data.tables), tables: [...data.tables], left: ROUND_MS, last: performance.now(),
+           score: 0, count: 0, prev: null, retry: [], missed: new Set(), locked: false };
+  game.timer = setInterval(tick, 100);
+  show('game');
+  ask();
+  drawClock();
+}
+
+function tick() {
+  const now = performance.now();
+  // clock stops while a wrong answer is shown, or while the screen is off
+  if (!game.paused && !document.hidden) game.left -= now - game.last;
+  game.last = now;
+  drawClock();
+  if (game.left <= 0) finish();
+}
+
+function drawClock() {
+  $('clock').textContent = '⏱ ' + Math.max(0, Math.ceil(game.left / 1000));
+  $('score').textContent = '⭐ ' + game.score;
+}
+
+function ask() {
+  const key = nextFact(game.keys, data.facts, game.prev, game.retry, game.count, Math.random);
+  let [a, b] = key.split('x').map(Number);
+  if (Math.random() < 0.5) [a, b] = [b, a];
+  Object.assign(game, { prev: key, a, b, typed: '', locked: false, paused: false, asked: performance.now() });
+  $('question').textContent = a + ' × ' + b;
+  $('answer').textContent = '';
+  $('feedback').textContent = '';
+}
+
+function press(d) {
+  if (!game || game.locked) return;
+  const answer = String(game.a * game.b);
+  game.typed = d === 'del' ? game.typed.slice(0, -1) : game.typed + d;
+  $('answer').textContent = game.typed;
+  if (game.typed.length < answer.length) return;
+
+  const right = game.typed === answer;
+  const f = data.facts[game.prev] ||= { n: 0, ok: 0 };
+  f.n++;
+  f.right = right;
+  game.count++;
+  game.locked = true;
+  if (right) {
+    f.ok++;
+    f.ms = Math.round(performance.now() - game.asked);
+    game.score++;
+  } else {
+    game.paused = true;
+    game.missed.add(game.prev);
+    game.retry.push({ key: game.prev, due: game.count + 2 });
+  }
+  save();
+  $('feedback').className = right ? 'right' : 'wrong';
+  $('feedback').textContent = right ? '✓' : `${game.a} × ${game.b} = ${answer}`;
+  drawClock();
+  const round = game;
+  setTimeout(() => { if (game === round) ask(); }, right ? RIGHT_MS : WRONG_MS);
+}
+
+function finish() {
+  clearInterval(game.timer);
+  const previous = best(), score = game.score;
+  data.rounds.push({ date: new Date().toISOString(), score, tables: game.tables });
+  save();
+  $('final').textContent = score;
+  $('endBest').textContent = score > previous ? '🎉 New best!' : 'Best score: ' + previous;
+  $('missed').replaceChildren();
+  if (game.missed.size) {
+    const h = document.createElement('h2');
+    h.textContent = 'Practice these';
+    $('missed').append(h, list([...game.missed].map(k => {
+      const [a, b] = k.split('x');
+      return `${a} × ${b} = ${a * b}`;
+    })));
+  }
+  game = null;
+  show('end');
+}
+
+function list(lines) {
+  const ul = document.createElement('ul');
+  for (const line of lines) ul.appendChild(document.createElement('li')).textContent = line;
+  return ul;
+}
+
+function stats() {
+  const grid = $('grid');
+  grid.replaceChildren();
+  for (let a = 0; a <= 10; a++) {
+    const tr = grid.insertRow();
+    for (let b = 0; b <= 10; b++) {
+      const cell = tr.appendChild(document.createElement(a && b ? 'td' : 'th'));
+      if (!a || !b) { cell.textContent = a || b || '×'; continue; }
+      const s = status(data.facts[factKey(a, b)]);
+      cell.className = s;
+      cell.textContent = { new: '', learning: '•', known: '✓' }[s];
+      cell.title = `${a} × ${b}: ${s}`;
+    }
+  }
+  const lines = data.rounds.slice(-10).reverse().map(r =>
+    `${new Date(r.date).toLocaleDateString()}: ${r.score} (×${r.tables.join(', ×')})`);
+  $('history').replaceChildren(...list(lines.length ? lines : ['No rounds yet']).children);
+  show('stats');
+}
+
+for (let t = 1; t <= 10; t++) {
+  const b = $('tables').appendChild(document.createElement('button'));
+  b.textContent = t;
+  b.onclick = () => {
+    const on = data.tables.includes(t);
+    if (on && data.tables.length === 1) return; // keep at least one
+    data.tables = on ? data.tables.filter(x => x !== t) : [...data.tables, t].sort((x, y) => x - y);
+    save();
+    home();
+  };
+}
+
+for (const d of ['1', '2', '3', '4', '5', '6', '7', '8', '9', '0', 'del']) {
+  const b = $('pad').appendChild(document.createElement('button'));
+  b.dataset.d = d;
+  b.textContent = d === 'del' ? '⌫' : d;
+  if (d === 'del') b.setAttribute('aria-label', 'Delete');
+  b.onclick = () => press(d);
+}
+
+addEventListener('keydown', e => {
+  if (/^\d$/.test(e.key)) press(e.key);
+  if (e.key === 'Backspace') press('del');
+});
+document.addEventListener('visibilitychange', () => { if (game) game.asked = performance.now(); });
+$('start').onclick = $('again').onclick = start;
+$('showStats').onclick = stats;
+for (const b of document.querySelectorAll('.home')) b.onclick = home;
+home();
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+</script>
+</body>
+</html>
