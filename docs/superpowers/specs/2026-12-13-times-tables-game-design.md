@@ -4,7 +4,7 @@
 Help a Year 1 child memorize multiplication facts. He understands the concept but does not yet recall the facts quickly.
 
 ## Goals
-- One-minute flash-card rounds with a score at the end.
+- Two-minute flash-card rounds with a score at the end.
 - Long-term stats stored on the device.
 - Runs on an Android tablet, hosted on GitHub Pages.
 
@@ -20,7 +20,7 @@ The parent will push to a GitHub repo and serve it with GitHub Pages. Offline su
 
 ## How it plays
 - **Start screen:** Start button, table choices (default ×1, ×2, ×5, ×10), best score, link to progress.
-- **Round:** 60 seconds. One question at a time, such as `5 × 3`. The other factor runs from 1 to 10, in either order.
+- **Round:** 120 seconds. One question at a time, such as `5 × 3`. The other factor runs from 1 to 10, in either order.
 - **Answering:** typed on an on-screen number pad (physical keyboard also works). Submits once the digit count matches the answer. A delete key fixes a first digit.
 - **Right:** brief tick, next question.
 - **Wrong:** shows the full fact for 2 seconds with the clock paused, then moves on. The fact returns about 3 questions later.
