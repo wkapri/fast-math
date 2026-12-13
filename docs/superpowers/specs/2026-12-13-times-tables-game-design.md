@@ -23,7 +23,7 @@ The parent will push to a GitHub repo and serve it with GitHub Pages. Offline su
 - **Round:** 120 seconds. One question at a time, such as `5 × 3`. The other factor runs from 1 to 10, in either order.
 - **Answering:** typed on an on-screen number pad (physical keyboard also works). Submits once the digit count matches the answer. A delete key fixes a first digit.
 - **Right:** brief tick, next question.
-- **Wrong:** shows the full fact for 2 seconds with the clock paused, then moves on. The fact returns about 3 questions later.
+- **Wrong:** shows the full fact in large text for 3.5 seconds with the clock paused, then moves on. The fact returns about 3 questions later.
 - **End:** score, best score, and the facts missed this round.
 
 ## Choosing questions

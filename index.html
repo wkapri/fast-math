@@ -23,7 +23,8 @@
   .top { display: flex; justify-content: space-between; font-size: 1.5rem; }
   #question { font-size: clamp(3rem, 13vh, 6rem); font-weight: 700; margin: 2vh 0 0; }
   #answer { font-size: clamp(2.5rem, 9vh, 4rem); min-height: 1.4em; margin: 1vh auto; width: 5em; border-bottom: .2rem solid #fca311; }
-  #feedback { font-size: 1.75rem; min-height: 1.4em; }
+  #feedback { font-size: 1.75rem; height: 4.5rem; line-height: 4.5rem; }
+  #feedback.wrong { font-size: 3rem; font-weight: 700; }
   .wrong { color: #ff8a80; }
   .right { color: #7ee787; }
   #pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: .6rem; }
@@ -116,7 +117,7 @@ function nextFact(keys, facts, prev, retry, count, random) {
 </script>
 
 <script>
-const ROUND_MS = 120000, WRONG_MS = 2000, RIGHT_MS = 300, STORE = 'times-tables';
+const ROUND_MS = 120000, WRONG_MS = 3500, RIGHT_MS = 300, STORE = 'times-tables';
 const $ = id => document.getElementById(id);
 
 let data = { facts: {}, rounds: [], tables: [1, 2, 5, 10] };
